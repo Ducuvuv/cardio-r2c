@@ -57,7 +57,7 @@
   const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   function longDate(s) { const d = parse(s); return JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()]; }
   function ex1() { return st().ex1 || '2026-12-03'; }
-  function ex2() { return st().ex2 || '2026-12-17'; }
+  function ex2() { return st().ex2 || '2026-12-13'; }
 
   /* ---------- catalogue ---------- */
   function microAll() {
@@ -68,6 +68,21 @@
     });
     return out;
   }
+  /* parasito : les sections de rang B (ajoutées après coup) ne sont pas encore vues → une unité « pb:<id> » par fiche */
+  let pbCache = null;
+  function parasitoB() {
+    if (pbCache) return pbCache;
+    const r = CARDIO.registry || {}, out = [];
+    (Array.isArray(r.parasito) ? r.parasito : []).forEach(function (f) {
+      if (!f || !f.id) return;
+      let chars = 0, nsec = 0;
+      (f.sections || []).forEach(function (sec) { if (sec.rank === 'B') { nsec++; (sec.points || []).forEach(function (pt) { chars += String(pt).length; }); } });
+      if (nsec) out.push({ key: 'pb:' + f.id, id: f.id, title: f.title, chars: chars, nsec: nsec });
+    });
+    pbCache = out;
+    return out;
+  }
+  function isMicro(k) { return /^(m|pb):/.test(k); }
   function itemMeta(num) { try { const r = CARDIO.registry; return r && typeof r.item === 'function' ? r.item(num) : null; } catch (e) { return null; } }
   function itemsAll() {
     try { const r = CARDIO.registry; return (r && typeof r.items === 'function' ? r.items() || [] : []).filter(function (it) { return it && (it.spe === 'pneumo' || it.spe === 'dermato'); }); } catch (e) { return []; }
@@ -76,9 +91,17 @@
     const F = CARDIO.annFreq && CARDIO.annFreq.spe, m = {};
     if (!F) return m;
     Object.keys(F).forEach(function (k) { ((F[k] && F[k].top) || []).forEach(function (t) { const key = (/^(viro|bacterio|parasito)$/.test(k) ? 'm:' : 'i:') + t[0]; m[key] = Math.max(m[key] || 0, t[2]); }); });
+    parasitoB().forEach(function (b) { m[b.key] = (m['m:' + b.id] || 0) * 0.6; });   // le rang B pèse moins que le rang A de la même fiche
     return m;
   }
   function info(key) {
+    if (key.indexOf('pb:') === 0) {
+      const b = parasitoB().filter(function (x) { return x.key === key; })[0];
+      if (!b) return null;
+      return { key: key, title: b.title + ' — notions de rang B 🟣 (' + b.nsec + ' partie' + (b.nsec > 1 ? 's' : '') + ')', tag: '🪱 Parasito', mat: 'parasito', cost: b.chars > 2500 ? 2 : 1,
+        href: '#/parasito/' + encodeURIComponent(b.id), fc: '#/fc?fiche=' + encodeURIComponent(b.id) + '&go=1&mode=all',
+        qcm: CARDIO.views.qcmmicro && CARDIO.views.qcmmicro.count && CARDIO.views.qcmmicro.count(b.id) ? '#/qcm-micro/' + encodeURIComponent(b.id) : null };
+    }
     if (key.indexOf('m:') === 0) {
       const f = microAll().filter(function (x) { return x.key === key; })[0];
       if (!f) return null;
@@ -94,7 +117,7 @@
   function queue(phase) {
     const fm = freqMap();
     let keys;
-    if (phase === 1) keys = microAll().filter(function (f) { return f.mat !== 'parasito'; }).map(function (f) { return f.key; });
+    if (phase === 1) keys = microAll().filter(function (f) { return f.mat !== 'parasito'; }).map(function (f) { return f.key; }).concat(parasitoB().map(function (b) { return b.key; }));
     else keys = itemsAll().map(function (it) { return 'i:' + it.num; });
     keys.sort(function (a, b) { return (fm[b] || 0) - (fm[a] || 0); });
     if (phase === 1) keys = FIRST.concat(keys.filter(function (k) { return FIRST.indexOf(k) < 0; }));
@@ -132,12 +155,31 @@
     Object.keys(ps).forEach(function (k) {
       const e = ps[k]; if (!e || !(Number(e.n) > 0) || !e.at) return;
       if (k.indexOf('i:') === 0) out.push({ key: k, at: e.at });
-      else if (k.indexOf('p:') === 0 && micro[k.slice(2)]) out.push({ key: 'm:' + k.slice(2), at: e.at });
+      else if (k.indexOf('p:') === 0 && micro[k.slice(2)]) {
+        out.push({ key: 'm:' + k.slice(2), at: e.at });
+        // un passage déclaré sur une fiche parasito à partir du 27/11 compte aussi pour ses notions de rang B
+        if (iso(new Date(Number(e.at))) >= START && parasitoB().some(function (b) { return b.id === k.slice(2); })) out.push({ key: 'pb:' + k.slice(2), at: e.at });
+      }
     });
     const byLabel = {};
     try { const r = CARDIO.registry; (r && typeof r.items === 'function' ? r.items() || [] : []).forEach(function (it) { if (it && it.label) (byLabel[String(it.label)] = byLabel[String(it.label)] || []).push(it.num); }); } catch (e) { /* ignore */ }
     const ef = readLS('cardio.ednfiches');
     Object.keys(ef).forEach(function (n) { const e = ef[n]; if (e && Number(e.c) > 0 && e.at) (byLabel[String(n).replace(/b$/, '')] || []).forEach(function (num) { out.push({ key: 'i:' + num, at: e.at }); }); });
+    return out;
+  }
+  /* « déjà vu » détecté (QCM faits, fiche ouverte récemment) : retire des nouveaux cours, sans créer de rappels ni modifier un cours déjà daté */
+  function autoSeen() {
+    const out = {}, pz = readLS('cardio.parasito');
+    // QCM micro : au moins 3 QCM faits sur une fiche = chapitre travaillé (date du 1er QCM)
+    const qm = readLS('cardio.qcmmicro'), qf = {};
+    Object.keys(qm).forEach(function (qid) { const e = qm[qid], f = qid.replace(/-q\d+$/, ''); if (!e || !e.at) return; const c = qf[f] || (qf[f] = { n: 0, at: e.at }); c.n++; if (e.at < c.at) c.at = e.at; });
+    const pbIds = {};
+    parasitoB().forEach(function (b) { pbIds[b.id] = 1; });
+    Object.keys(qf).forEach(function (f) { if (qf[f].n < 3) return; out['m:' + f] = 'old'; if (pbIds[f]) out['pb:' + f] = 'old'; });   // « déjà vu » sans ajouter de rappels
+    // fiche viro / bactério ouverte en entier depuis le 27/11 = lue ce jour-là
+    const microType = {};
+    microAll().forEach(function (f) { microType[f.id] = f.mat; });
+    Object.keys(pz).forEach(function (id) { const e = pz[id]; if (e && e.seen && e.at && microType[id] && microType[id] !== 'parasito' && iso(new Date(Number(e.at))) >= START && !out['m:' + id]) out['m:' + id] = 'old'; });
     return out;
   }
   function baseState() {
@@ -149,6 +191,8 @@
     [SEED, autoRead()].forEach(function (src) {
       Object.keys(src).forEach(function (k) { const v = src[k], c = learned[k]; if (!c || v === 'old' || (c !== 'old' && v < c)) learned[k] = v; });
     });
+    const seen = autoSeen();
+    Object.keys(seen).forEach(function (k) { if (!learned[k]) learned[k] = seen[k]; });
     Object.assign(learned, s.learned || {});
     Object.keys(learned).forEach(function (k) { if (!learned[k]) delete learned[k]; });
     // un passage déclaré un jour J (fiche « +1 passage » ou fiche EDN lue) valide les rappels dus ce jour-là ou en retard
@@ -171,7 +215,7 @@
   /* date d'un rappel : décalage, ramené au plus tard à la veille du partiel de la matière */
   function dueOf(key, l, off) {
     let due = add(l, off);
-    const micro = key.indexOf('m:') === 0, lim = add(micro ? ex1() : ex2(), -1);
+    const micro = isMicro(key), lim = add(micro ? ex1() : ex2(), -1);
     if (micro && l >= ex1()) return null;
     if (due > lim) return null;   // après la veille du partiel : les flashcards et les annales prennent le relais
     return due;
@@ -184,7 +228,7 @@
     /* rappels */
     Object.keys(S.learned).forEach(function (k) {
       const l = S.learned[k];
-      if (l === 'old' || (ph === 2 && k.indexOf('m:') === 0)) return;
+      if (l === 'old' || (ph === 2 && isMicro(k))) return;
       OFFS.forEach(function (off) {
         const due = dueOf(k, l, off);
         if (!due || due < START || due > d) return;
@@ -208,9 +252,12 @@
     /* nouveaux cours */
     let cap = capOf(d, S.cap) - Math.floor((P.rappels.length + P.react.length) / 4);   // 4 rappels ≈ 1 bloc
     const q = queue(ph === 1 ? 1 : 2).filter(function (x) { return !S.learned[x.key] || S.learned[x.key] === d; });
+    // ce qui a déjà été appris ce jour-là reste toujours affiché (coché), puis on complète jusqu'à la capacité
+    // (ils ne prennent pas la place des propositions : la journée propose toujours de nouveaux cours à découvrir)
+    q.forEach(function (x) { x.ok = S.learned[x.key] === d; if (x.ok) P.news.push(x); });
     q.forEach(function (x) {
-      x.ok = S.learned[x.key] === d;
-      if (cap >= x.cost || (cap > 0 && !P.news.length)) { P.news.push(x); cap -= x.cost; } else P.bonus.push(x);
+      if (x.ok) return;
+      if (cap >= x.cost || (cap > 0 && !P.news.some(function (y) { return !y.ok; }))) { P.news.push(x); cap -= x.cost; } else P.bonus.push(x);
     });
     /* annales */
     const pick = function (list, n) {
@@ -372,7 +419,21 @@
     }
 
     /* 3. nouveaux cours */
-    if (P.news.length) {
+    const markOld = function (key) { if (!editable) return; save(function (o) { sub(o, 'learned')[key] = 'old'; }); rerender(); };
+    const learnToday = function (key) { if (!editable) return; save(function (o) { sub(o, 'learned')[key] = d; }); rerender(); };
+    const restList = P.bonus.length ? h('details', { class: 'ay-more', style: 'margin-top:10px;border-top:1px dashed var(--line,#e5e7eb);padding-top:8px' },
+      h('summary', { style: 'cursor:pointer;font-weight:700;font-size:.9rem' }, '📋 Tous les autres cours pas encore vus (' + P.bonus.length + ')'),
+      h('div', { class: 'ay-tip' }, 'Classés du plus au moins tombé aux annales. « Déjà vu » le retire du planning (sans rappels) ; « Je le fais aujourd’hui » l’ajoute à ta journée avec ses rappels J1 / J3 / J7.'),
+      P.bonus.map(function (x) {
+        return h('div', { class: 'ay-task' },
+          h('div', { class: 'ay-tt' }, h('div', { class: 't' }, x.tag + ' · ' + x.title),
+            h('div', { class: 'm' }, x.cost + ' × 25 min' + (x.pct ? ' · ' + Math.round(x.pct) + ' % des questions d’annales' : ' · peu tombé aux annales')),
+            h('div', { class: 'ay-row' },
+              editable ? h('button', { type: 'button', class: 'btn btn--sm btn--primary', on: { click: function () { learnToday(x.key); } } }, '➕ Je le fais aujourd’hui') : null,
+              editable ? h('button', { type: 'button', class: 'btn btn--sm btn--secondary', on: { click: function () { markOld(x.key); } } }, '✓ Déjà vu') : null,
+              link(x.href, 'Fiche'), x.qcm ? link(x.qcm, 'QCM') : null)));
+      })) : null;
+    if (P.news.length || restList) {
       const allOk = P.news.every(function (x) { return x.ok; });
       const pomo = P.news.reduce(function (a, x) { return a + x.cost; }, 0);
       P.news.forEach(function (x) { cnt(x.ok); }); minutes += pomo * 30;
@@ -383,8 +444,9 @@
             check(x.ok, function () { if (!editable) return; save(function (o) { const l = sub(o, 'learned'); if (l[x.key] === d) l[x.key] = null; else l[x.key] = d; }); rerender(); }),
             h('div', { class: 'ay-tt' }, h('div', { class: 't' }, x.tag + ' · ' + x.title),
               h('div', { class: 'm' }, x.cost + ' × 25 min' + (x.pct ? ' · ' + Math.round(x.pct) + ' % des questions d’annales' : ' · peu tombé aux annales') + (FIRST.indexOf(x.key) >= 0 ? ' · à finir (en cours)' : '')),
-              h('div', { class: 'ay-row' }, timerBtn(x.title, 25), link(x.href, 'Fiche'), link(x.fc, 'Flashcards'), x.qcm ? link(x.qcm, 'QCM') : null)));
-        }), allOk));
+              h('div', { class: 'ay-row' }, timerBtn(x.title, 25), link(x.href, 'Fiche'), link(x.fc, 'Flashcards'), x.qcm ? link(x.qcm, 'QCM') : null,
+                !x.ok && editable ? h('button', { type: 'button', class: 'btn btn--sm btn--ghost', title: 'Je l’avais déjà vu avant : le retirer des nouveaux cours', on: { click: function () { markOld(x.key); } } }, '✓ Déjà vu') : null)));
+        }).concat(restList ? [restList] : []), allOk && P.news.length > 0));
     }
 
     /* 4. annales */
@@ -407,7 +469,7 @@
     const evOn = isDone('soir'); cnt(evOn); minutes += 30;
     const other = micro ? [['pneumo', '🫁 Pneumo'], ['dermato', '🩺 Dermato']] : [['cardio', '❤️ Cardio']];
     blocks.push(block(++n, '🌙 Soir : erreurs + entretien', '≈ 30 min',
-      'Reprends ta feuille d’erreurs de la journée : pour chaque point raté, réécris-le de mémoire en une phrase. Puis 15 min de flashcards ' + (micro ? 'pneumo / dermato pour ne pas les oublier avant leur partiel.' : 'cardio pour garder ton avance.'),
+      'Reprends ta feuille d’erreurs de la journée : pour chaque point raté, réécris-le de mémoire en une phrase. ' + (micro ? 'Facultatif : 10 min de flashcards pneumo / dermato, seulement si tu as encore de l’énergie (la priorité absolue reste la micro).' : 'Puis 15 min de flashcards cardio pour garder ton avance.'),
       h('div', { class: 'ay-task' + (evOn ? ' on' : '') }, check(evOn, function () { toggleDone('soir'); }),
         h('div', { class: 'ay-tt' }, h('div', { class: 't' }, 'Erreurs du jour réécrites + flashcards ' + other.map(function (p) { return p[1].replace(/^\S+\s/, ''); }).join(' / ')),
           h('div', { class: 'ay-row' }, timerBtn('Erreurs du jour', 15), other.map(function (p) { return link('#/fc?mode=due&poly=' + p[0], p[1]); })))), evOn));
@@ -436,6 +498,7 @@
     const groups = [['🦠 Virologie', microAll().filter(function (f) { return f.mat === 'viro'; }).map(function (f) { return f.key; })],
       ['🧫 Bactériologie', microAll().filter(function (f) { return f.mat === 'bacterio'; }).map(function (f) { return f.key; })],
       ['🪱 Parasitologie', microAll().filter(function (f) { return f.mat === 'parasito'; }).map(function (f) { return f.key; })],
+      ['🟣 Parasitologie · notions de rang B', parasitoB().map(function (b) { return b.key; })],
       ['🫁 Pneumologie', itemsAll().filter(function (i) { return i.spe === 'pneumo'; }).map(function (i) { return 'i:' + i.num; })],
       ['🩺 Dermatologie', itemsAll().filter(function (i) { return i.spe === 'dermato'; }).map(function (i) { return 'i:' + i.num; })]];
     groups.forEach(function (g) {
@@ -504,6 +567,46 @@
     page.dataset.title = 'Aymen';
     return { el: page, title: 'Aymen' };
   }
+
+  /* ---------- chrono visible dans toute l'appli ----------
+     Pastille flottante (en bas à droite, au-dessus de la barre de navigation) tant qu'un chrono Aymen tourne,
+     sur toutes les pages sauf #/aymen (qui a déjà sa barre). Toucher le temps ramène au planning. */
+  let gEl = null;
+  function globalTick() {
+    try {
+      if (!document.body) return;
+      const t = tget();
+      if (!gEl) {
+        gEl = document.createElement('div');
+        gEl.setAttribute('role', 'timer');
+        gEl.style.cssText = 'position:fixed;right:12px;bottom:calc(78px + env(safe-area-inset-bottom,0px));z-index:9999;display:none;align-items:center;gap:6px;padding:7px 10px;border-radius:999px;color:#fff;font:600 .9rem/1.2 system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:calc(100vw - 24px)';
+        document.body.appendChild(gEl);
+      }
+      if (!t || /^#\/aymen/.test(location.hash || '')) { gEl.style.display = 'none'; return; }
+      const left = t.paused != null ? t.paused : t.end - Date.now();
+      const btn = function (txt, aria, fn) { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.setAttribute('aria-label', aria); b.style.cssText = 'border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:999px;padding:3px 9px;font:inherit;cursor:pointer'; b.onclick = function (e) { e.stopPropagation(); fn(); globalTick(); }; return b; };
+      const go = document.createElement('span'); go.style.cssText = 'cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw'; go.onclick = function () { location.hash = '#/aymen'; };
+      gEl.replaceChildren();
+      gEl.style.display = 'flex';
+      if (left <= 0 && t.paused == null) {
+        if (!t.rang) { try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (e) { /* ignore */ } t.rang = 1; save(function (o) { o.timer = t; }); }
+        gEl.style.background = '#16a34a';
+        go.textContent = t.kind === 'work' ? '✅ ' + t.min + ' min finies' : '☕ Pause finie !';
+        gEl.appendChild(go);
+        if (t.kind === 'work') gEl.appendChild(btn('☕ 5 min', 'Pause de 5 minutes', function () { startTimer('Pause', 5, 'pause'); }));
+        gEl.appendChild(btn('✕', 'Fermer le chrono', function () { tset(null); }));
+        return;
+      }
+      const s = Math.ceil(left / 1000);
+      gEl.style.background = t.kind === 'pause' ? '#0f766e' : '#111827';
+      go.textContent = (t.kind === 'pause' ? '☕ ' : '⏱️ ') + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + (t.paused != null ? ' (pause)' : '') + ' · ' + str(t.label);
+      gEl.appendChild(go);
+      gEl.appendChild(btn(t.paused != null ? '▶' : '⏸', t.paused != null ? 'Reprendre' : 'Mettre en pause', function () { const x = tget(); if (!x) return; if (x.paused != null) { x.end = Date.now() + x.paused; delete x.paused; } else x.paused = x.end - Date.now(); tset(x); }));
+      gEl.appendChild(btn('✕', 'Arrêter le chrono', function () { tset(null); }));
+    } catch (e) { /* ignore */ }
+  }
+  setInterval(globalTick, 1000);
+  window.addEventListener('hashchange', function () { setTimeout(globalTick, 50); });
 
   CARDIO.views.aymen = { render: render, available: function () { return true; }, _planFor: planFor };
 })();

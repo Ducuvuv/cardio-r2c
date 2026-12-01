@@ -653,7 +653,12 @@
       (function () {
         const v = CARDIO.views && CARDIO.views.qcmmicro;
         if (!v || !v.available || !v.available()) return null;
-        if (scope) { return v.ficheChooser ? h('div', { style: 'margin-top:8px' }, v.ficheChooser(scope.id, '📝 QCM de cette fiche (barème EDN) :')) : null; }
+        if (scope) {
+          const sy = CARDIO.views && CARDIO.views.synth;
+          return h('div', { style: 'margin-top:8px' },
+            sy && sy.has && sy.has(scope.id) ? h('a', { class: 'btn btn--secondary btn--block', style: 'margin-bottom:8px', href: '#/synthese/' + encodeURIComponent(scope.id) }, '⚡ Fiche synthèse (revoir en 2 min)') : null,
+            v.ficheChooser ? v.ficheChooser(scope.id, '📝 QCM de cette fiche (barème EDN) :') : null);
+        }
         return v.chooser ? h('div', { style: 'margin-top:8px' }, v.chooser(curPoly, '📝 QCM mélangés :')) : null;
       })(),
       h('a', { class: 'btn btn--secondary btn--block', style: 'margin-top:8px', href: '#/scroll' }, '📱 Mode Scroll · swipe, combos, cœurs'));

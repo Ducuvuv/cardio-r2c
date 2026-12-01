@@ -102,6 +102,8 @@
     ['#/annales',                 'annales',    'items',    'Annales SU officiel', true,  {}],
     ['#/annales/:id',             'annales',    'items',    'Annales SU',          true,  {}],
     ['#/aymen',                   'aymen',      'home',     'Aymen',               true,  {}],
+    ['#/synthese',                'synth',      'items',    'Fiches synthèse',     true,  {}],
+    ['#/synthese/:id',            'synth',      'items',    'Fiche synthèse',      true,  {}],
     ['#/qcm-micro',               'qcmmicro',   'items',    'QCM micro',           true,  {}],
     ['#/qcm-micro/:id',           'qcmmicro',   'items',    'QCM micro',           true,  {}],
     ['#/hiba',                    'hiba',       'items',    'Hiba',                true,  {}],

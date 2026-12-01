@@ -66,15 +66,17 @@
   }
 
   /* nombre de QCM au choix : 10 / 20 / 30 / 50 / tous (selon le nombre dispo) */
-  function poolCount(mat) { return fiches().filter(function (f) { return mat === 'all' || f.mat === mat; }).reduce(function (a, f) { return a + bank()[f.id].length; }, 0); }
-  function chooser(mat, label) {
-    const tot = poolCount(mat);
+  function isS2(q) { return /-r\d+$/.test(str(q.qid)); }
+  function qsOf(id, s2) { return (bank()[id] || []).filter(function (q) { return !s2 || isS2(q); }); }
+  function poolCount(mat, s2) { return fiches().filter(function (f) { return mat === 'all' || f.mat === mat; }).reduce(function (a, f) { return a + qsOf(f.id, s2).length; }, 0); }
+  function chooser(mat, label, s2) {
+    const tot = poolCount(mat, s2), sfx = s2 ? '&s=2' : '';
     if (!tot) return null;
     const ns = [10, 20, 30, 50].filter(function (n) { return n < tot; });
     return h('div', { class: 'qm-row', style: 'align-items:center' },
       label ? h('span', { class: 'secondary', style: 'font-size:.85rem' }, label) : null,
-      ns.map(function (n) { return h('a', { class: 'btn btn--secondary btn--sm', href: '#/qcm-micro?mat=' + mat + '&n=' + n }, String(n)); }),
-      h('a', { class: 'btn btn--primary btn--sm', href: '#/qcm-micro?mat=' + mat + '&n=all' }, 'Tous (' + tot + ')'));
+      ns.map(function (n) { return h('a', { class: 'btn btn--secondary btn--sm', href: '#/qcm-micro?mat=' + mat + '&n=' + n + sfx }, String(n)); }),
+      h('a', { class: 'btn btn--primary btn--sm', href: '#/qcm-micro?mat=' + mat + '&n=all' + sfx }, 'Tous (' + tot + ')'));
   }
 
   /* ---------- accueil ---------- */
@@ -87,7 +89,11 @@
     const allQ = all.reduce(function (a, f) { return a.concat(bank()[f.id]); }, []), sa = stats(allQ);
     page.appendChild(h('div', { class: 'card', style: 'padding:12px 14px;margin:10px 0' },
       h('b', {}, allQ.length + ' QCM · ' + sa.done + ' faits' + (sa.pct != null ? ' · ' + sa.pct + ' % des points' : '')),
-      chooser('all', '🎲 QCM mélangés (toute la micro) :')));
+      chooser('all', '🎲 QCM mélangés (toute la micro) :'),
+      h('div', { style: 'margin-top:6px;padding:8px 10px;border-radius:10px;background:rgba(220,38,38,.07);border:1px solid rgba(220,38,38,.25)' },
+        h('b', {}, '🔥 Nouveaux QCM difficiles (série 2) · ' + poolCount('all', true)),
+        h('div', { class: 'secondary', style: 'font-size:.8rem' }, 'Propositions FAUSSES à cocher, 1 à 5 bonnes réponses, pièges plus fins.'),
+        chooser('all', 'Série 2 :', true))));
     Object.keys(MAT).forEach(function (m) {
       const fs = all.filter(function (f) { return f.mat === m; });
       if (!fs.length) return;
@@ -95,6 +101,7 @@
       const box = h('div', { class: 'card', style: 'padding:12px 14px;margin:12px 0' },
         h('b', { style: 'font-size:1.05rem' }, MAT[m] + ' · ' + qs.length + ' QCM'),
         chooser(m, '🎲 Mélangés :'),
+        chooser(m, '🔥 Série 2 difficile :', true),
         h('div', { class: 'secondary', style: 'font-size:.8rem;margin-top:2px' }, s.done + ' / ' + s.n + ' faits' + (s.pct != null ? ' · ' + s.pct + ' % des points' : '')));
       fs.forEach(function (f) {
         const st = stats(bank()[f.id]);
@@ -131,7 +138,7 @@
           sel = q.type === 'QRU' ? [o.l] : (picked ? sel.filter(function (x) { return x !== o.l; }) : sel.concat(o.l));
           drawQ();
         } } }, h('span', { class: 'qm-l' }, o.l + '.'), h('span', { style: 'flex:1' }, inline(o.t),
-          shown ? h('span', { class: 'qm-tag ' + (o.ok ? 'v' : 'f') }, o.ok ? 'Vrai' : 'Faux') : null,
+          shown ? h('span', { class: 'qm-tag ' + (o.ok ? 'v' : 'f') }, /(\bFAUSSES?\b|\bINEXACTES?\b|N['’]EST PAS|NE SONT PAS)/.test(str(q.stem)) ? (o.ok ? 'Fausse · à cocher' : 'Exacte') : (o.ok ? 'Vrai' : 'Faux')) : null,
           shown && o.expl ? h('span', { class: 'qm-expl' }, inline(o.expl)) : null)));
       });
       if (!shown) {
@@ -171,7 +178,11 @@
     query = query || {};
     let el;
     const id = params && params.id;
-    if (id && bank()[id] && query.n && query.n !== 'all') {
+    const S2 = query.s === '2';
+    if (id && bank()[id] && S2) {
+      const f = fiche(id), list = shuffle(qsOf(id, true).map(function (q) { return Object.assign({ _f: id }, q); }));
+      el = renderSession(list, (f ? f.title : id) + ' · 🔥 série 2 · ' + list.length + ' QCM', '#/parasito/' + encodeURIComponent(id));
+    } else if (id && bank()[id] && query.n && query.n !== 'all') {
       // une fiche, nombre choisi : priorité aux jamais faits puis aux ratés, enchaînement possible
       const f = fiche(id), p = prog();
       const pool = bank()[id].map(function (q) { return Object.assign({ _f: id }, q); });
@@ -181,18 +192,18 @@
         n < pool.length ? { n: n, href: '#/qcm-micro/' + encodeURIComponent(id) + '?n=' + n } : null);
     } else if (id && bank()[id]) {
       const f = fiche(id);
-      el = renderSession(bank()[id].map(function (q) { return Object.assign({ _f: id }, q); }), (f ? f.title : id) + ' · ' + bank()[id].length + ' QCM', '#/parasito/' + encodeURIComponent(id));
+      el = renderSession(shuffle(bank()[id].map(function (q) { return Object.assign({ _f: id }, q); })), (f ? f.title : id) + ' · ' + bank()[id].length + ' QCM', '#/parasito/' + encodeURIComponent(id));
     } else if (query.mat && (MAT[query.mat] || query.mat === 'all')) {
       const p = prog();
       const pool = fiches().filter(function (f) { return query.mat === 'all' || f.mat === query.mat; }).reduce(function (a, f) {
-        return a.concat(bank()[f.id].map(function (q) { return Object.assign({ _f: f.id, _t: f.title }, q); }));
+        return a.concat(qsOf(f.id, S2).map(function (q) { return Object.assign({ _f: f.id, _t: f.title }, q); }));
       }, []);
       const never = shuffle(pool.filter(function (q) { return !p[q.qid]; })), weak = shuffle(pool.filter(function (q) { return p[q.qid] && p[q.qid].p < 1; })), good = shuffle(pool.filter(function (q) { return p[q.qid] && p[q.qid].p >= 1; }));
       const nq = query.n === 'all' ? pool.length : Math.max(1, parseInt(query.n, 10) || 20);
       const n = Math.min(nq, pool.length);
       const pick = never.slice(0, Math.ceil(n * 0.6)).concat(weak.slice(0, n)).concat(never.slice(Math.ceil(n * 0.6))).concat(good).slice(0, n);
-      el = renderSession(shuffle(pick), '🎲 ' + (query.mat === 'all' ? 'Micro' : MAT[query.mat]) + ' · ' + n + ' QCM mélangés', '#/qcm-micro',
-        n < pool.length ? { n: Math.min(n, pool.length), href: '#/qcm-micro?mat=' + query.mat + '&n=' + n } : null);
+      el = renderSession(shuffle(pick), (S2 ? '🔥 ' : '🎲 ') + (query.mat === 'all' ? 'Micro' : MAT[query.mat]) + ' · ' + n + (S2 ? ' QCM série 2' : ' QCM mélangés'), '#/qcm-micro',
+        n < pool.length ? { n: Math.min(n, pool.length), href: '#/qcm-micro?mat=' + query.mat + '&n=' + n + (S2 ? '&s=2' : '') } : null);
     } else el = renderHome();
     return { el: el, title: 'QCM micro' };
   }
@@ -206,6 +217,7 @@
       return h('div', { class: 'qm-row', style: 'align-items:center' },
         label ? h('span', { class: 'secondary', style: 'font-size:.85rem' }, label) : null,
         [5, 10, 15].filter(function (n) { return n < tot; }).map(function (n) { return h('a', { class: 'btn btn--secondary btn--sm', href: '#/qcm-micro/' + encodeURIComponent(id) + '?n=' + n }, String(n)); }),
-        h('a', { class: 'btn btn--primary btn--sm', href: '#/qcm-micro/' + encodeURIComponent(id) }, 'Tous (' + tot + ')'));
+        h('a', { class: 'btn btn--primary btn--sm', href: '#/qcm-micro/' + encodeURIComponent(id) }, 'Tous (' + tot + ')'),
+        qsOf(id, true).length ? h('a', { class: 'btn btn--sm', style: 'background:#dc2626;color:#fff;border-color:#dc2626', href: '#/qcm-micro/' + encodeURIComponent(id) + '?s=2' }, '🔥 Nouveaux difficiles (' + qsOf(id, true).length + ')') : null);
     } };
 })();
