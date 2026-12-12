@@ -398,6 +398,8 @@
       { label: '📱 Mode Scroll', href: '#/scroll', ico: 'flash', keep: true, parasito: true },
       { label: deckLabel(), href: '#/scroll?deck=1', ico: 'layers', keep: true, deck: true },
       { label: '🎯 Aymen · mon planning', href: '#/aymen', ico: 'calendar', keep: true },
+      { label: '📘 Indispensables du partiel', href: '#/recap', ico: 'book', keep: true, recap: true },
+      { label: '🏆 Concours blancs ⭐', href: '#/annales?cb=1', ico: 'timer', keep: true, cblanc: true },
       { label: 'Méthode des J', href: '#/planj', ico: 'calendar', keep: true },
       { label: 'EDN / Partiels', href: '#/edn', ico: 'timer', keep: true, edn: true },
       { label: 'Algos de stage', href: '#/algos', ico: 'tree' },
@@ -452,6 +454,8 @@
       if (c.synth) { const v = CARDIO.views && CARDIO.views.synth; return !!(v && v.available && v.available()); }
       if (c.qcmm) { const v = CARDIO.views && CARDIO.views.qcmmicro; return !!(v && v.available && v.available()); }
       if (c.hiba) { const v = CARDIO.views && CARDIO.views.hiba; return !!(v && v.available && v.available()); }
+      if (c.recap) return !!(CARDIO.registry && CARDIO.registry.recap);
+      if (c.cblanc) return !!(CARDIO.registry && Array.isArray(CARDIO.registry.annales) && CARDIO.registry.annales.some(function (e) { return /^cb-/.test(e.id); }));
       if (c.annales) { const v = CARDIO.views && CARDIO.views.annales; return !!(v && v.available && v.available()); }
       if (c.atlas) return !!(CARDIO.registry && Array.isArray(CARDIO.registry.atlas) && CARDIO.registry.atlas.length);
       if (c.viro) return !!(CARDIO.registry && Array.isArray(CARDIO.registry.viro) && CARDIO.registry.viro.length);

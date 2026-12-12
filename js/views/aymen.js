@@ -19,7 +19,7 @@
   const LS = 'cardio.aymen';
   const START = '2026-11-27';
   const OFFS = [1, 3, 7];
-  const CAPS = { leger: { label: 'Léger', n: 5, desc: '5 blocs de 25 min de nouveau par jour' }, normal: { label: 'Normal', n: 7, desc: '7 blocs de 25 min de nouveau par jour' }, intense: { label: 'Intense', n: 9, desc: '9 blocs de 25 min de nouveau par jour' } };
+  const CAPS = { leger: { label: 'Léger', n: 5, desc: '5 blocs de 25 min de nouveau par jour' }, normal: { label: 'Normal', n: 7, desc: '7 blocs de 25 min de nouveau par jour' }, intense: { label: 'Intense', n: 9, desc: '9 blocs de 25 min de nouveau par jour' }, monstre: { label: 'Monstre', n: 12, desc: '12 blocs de 25 min de nouveau par jour (≈ 6 items)' } };
 
   /* ce qui est déjà vu au départ (27/11) : rappels antérieurs au 27/11 considérés comme faits */
   const SEED = {
@@ -38,7 +38,10 @@
   const ANN_PD = [['su-dermato-2025-26-s1', 'a'], ['su-pneumo-2025-26-s1', 'a'], ['su-dermato-2024-25-s1', 'a'], ['su-pneumo-2024-25-s1', 'a'], ['su-dermato-2023-24', 'a'],
     ['su-pneumo-2023-24', 'a'], ['su-dermato-2025-26-s2', 'a'], ['su-pneumo-2025-26-s2', 'a'], ['su-dermato-2022-23', 'a'], ['su-dermato-2024-25-s2', 'a'],
     ['su-pneumo-2024-25-ratt', 'a'], ['su-dermato-2024-25-ratt', 'a']];
-  const ANN_C = [['su-cardio-2025-26-s1', 'a'], ['su-cardio-2025-26-s2', 'a'], ['su-cardio-2024-25-s1', 'a'], ['su-cardio-2023-24', 'a'], ['su-cardio-2024-25-ratt', 'a'], ['su-cardio-2022-23', 'a']];
+  const ANN_C0 = [['su-cardio-2025-26-s1', 'a'], ['su-cardio-2025-26-s2', 'a'], ['su-cardio-2024-25-s1', 'a'], ['su-cardio-2023-24', 'a'], ['su-cardio-2024-25-ratt', 'a'], ['su-cardio-2022-23', 'a']];
+  const ANN_C = ANN_C0;
+  /* phase 2 : cardio, pneumo et dermato mélangés (1 cardio, 1 pneumo/dermato, …) */
+  const ANN_P2 = (function () { const o = []; for (let k = 0; k < Math.max(ANN_C0.length, ANN_PD.length); k++) { if (ANN_C0[k]) o.push(ANN_C0[k]); if (ANN_PD[k]) o.push(ANN_PD[k]); } return o; })();
 
   function util() { return CARDIO.util || {}; }
   function h() { return util().h.apply(null, arguments); }
@@ -56,6 +59,7 @@
   const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
   const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   function longDate(s) { const d = parse(s); return JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()]; }
+  function d0() { return today(); }
   function ex1() { return st().ex1 || '2026-12-03'; }
   function ex2() { return st().ex2 || '2026-12-13'; }
 
@@ -85,7 +89,7 @@
   function isMicro(k) { return /^(m|pb):/.test(k); }
   function itemMeta(num) { try { const r = CARDIO.registry; return r && typeof r.item === 'function' ? r.item(num) : null; } catch (e) { return null; } }
   function itemsAll() {
-    try { const r = CARDIO.registry; return (r && typeof r.items === 'function' ? r.items() || [] : []).filter(function (it) { return it && (it.spe === 'pneumo' || it.spe === 'dermato'); }); } catch (e) { return []; }
+    try { const r = CARDIO.registry; return (r && typeof r.items === 'function' ? r.items() || [] : []).filter(function (it) { return it && (it.spe === 'pneumo' || it.spe === 'dermato' || it.spe === 'cardio'); }); } catch (e) { return []; }
   }
   function freqMap() {
     const F = CARDIO.annFreq && CARDIO.annFreq.spe, m = {};
@@ -202,14 +206,14 @@
       if (!l || l === 'old' || d <= l || d < START) return;
       OFFS.forEach(function (off) { const due = dueOf(x.key, l, off), rk = x.key + '@' + off; if (due && due <= d && !rev[rk]) rev[rk] = d; });
     });
-    return { learned: learned, rev: rev, ann: Object.assign({}, s.ann || {}), done: s.done || {}, cap: CAPS[s.cap] ? s.cap : 'intense' };
+    return { learned: learned, rev: rev, ann: Object.assign({}, s.ann || {}), done: s.done || {}, cap: CAPS[s.cap] ? s.cap : 'monstre' };
   }
   function phaseOf(d) { return d < ex1() ? 1 : d === ex1() ? 'x1' : d < ex2() ? 2 : d === ex2() ? 'x2' : 'fin'; }
   function capOf(d, cap) {
     const n = CAPS[cap].n;
     if (d === add(ex1(), -1) || d === add(ex2(), -1)) return Math.min(3, n);    // veille : léger
     if (d === add(ex1(), 1)) return Math.max(3, n - 3);                          // lendemain de partiel
-    if (diff(d, ex2()) <= 3) return Math.max(2, n - 4);                          // 3 derniers jours : cardio + annales
+    if (d === add(ex2(), -2)) return Math.max(3, n - 3);                         // avant-veille : on finit, on consolide
     return n;
   }
   /* date d'un rappel : décalage, ramené au plus tard à la veille du partiel de la matière */
@@ -264,8 +268,7 @@
       list.filter(function (a) { return !S.ann[a[0]] || S.ann[a[0]] === d; }).slice(0, n).forEach(function (a) { P.anns.push({ id: a[0], kind: a[1], ok: S.ann[a[0]] === d }); });
     };
     if (ph === 1) pick(ANN_MICRO, d === add(ex1(), -1) ? 1 : 2);
-    else if (diff(d, ex2()) <= 3) { pick(ANN_C, d === add(ex2(), -1) ? 1 : 2); }
-    else pick(ANN_PD, d === add(ex1(), 1) ? 1 : 2);
+    else pick(ANN_P2, d === add(ex2(), -1) ? 1 : 2);
     return P;
   }
   /* simulation jusqu'au jour demandé : les jours avant lui sont supposés faits */
@@ -395,7 +398,7 @@
 
     const blocks = [];
     /* 1. flashcards */
-    const polys = micro ? [['viro', '🦠 Viro'], ['bacterio', '🧫 Bactério'], ['parasito', '🪱 Parasito']] : diff(d, ex2()) <= 3 ? [['cardio', '❤️ Cardio'], ['pneumo', '🫁 Pneumo'], ['dermato', '🩺 Dermato']] : [['pneumo', '🫁 Pneumo'], ['dermato', '🩺 Dermato']];
+    const polys = micro ? [['viro', '🦠 Viro'], ['bacterio', '🧫 Bactério'], ['parasito', '🪱 Parasito']] : [['cardio', '❤️ Cardio'], ['pneumo', '🫁 Pneumo'], ['dermato', '🩺 Dermato']];
     const fcOn = isDone('fc'); cnt(fcOn); minutes += 30;
     blocks.push(block(++n, '☀️ Flashcards du jour', '≈ 30 min · pour réviser tout ce que tu as déjà vu', 'C’est l’app qui choisit les cartes que tu es en train d’oublier : pas besoin de te demander quoi revoir. Commence toujours par là, c’est facile et ça lance la journée.',
       h('div', { class: 'ay-task' + (fcOn ? ' on' : '') }, check(fcOn, function () { toggleDone('fc'); }),
@@ -467,11 +470,11 @@
 
     /* 5. soir */
     const evOn = isDone('soir'); cnt(evOn); minutes += 30;
-    const other = micro ? [['pneumo', '🫁 Pneumo'], ['dermato', '🩺 Dermato']] : [['cardio', '❤️ Cardio']];
+    const other = micro ? [['pneumo', '🫁 Pneumo'], ['dermato', '🩺 Dermato']] : [];
     blocks.push(block(++n, '🌙 Soir : erreurs + entretien', '≈ 30 min',
-      'Reprends ta feuille d’erreurs de la journée : pour chaque point raté, réécris-le de mémoire en une phrase. ' + (micro ? 'Facultatif : 10 min de flashcards pneumo / dermato, seulement si tu as encore de l’énergie (la priorité absolue reste la micro).' : 'Puis 15 min de flashcards cardio pour garder ton avance.'),
+      'Reprends ta feuille d’erreurs de la journée : pour chaque point raté, réécris-le de mémoire en une phrase. ' + (micro ? 'Facultatif : 10 min de flashcards pneumo / dermato, seulement si tu as encore de l’énergie (la priorité absolue reste la micro).' : 'Puis relis en diagonale les items appris aujourd’hui (titres + pièges) : 10 min, pas plus.'),
       h('div', { class: 'ay-task' + (evOn ? ' on' : '') }, check(evOn, function () { toggleDone('soir'); }),
-        h('div', { class: 'ay-tt' }, h('div', { class: 't' }, 'Erreurs du jour réécrites + flashcards ' + other.map(function (p) { return p[1].replace(/^\S+\s/, ''); }).join(' / ')),
+        h('div', { class: 'ay-tt' }, h('div', { class: 't' }, other.length ? 'Erreurs du jour réécrites + flashcards ' + other.map(function (p) { return p[1].replace(/^\S+\s/, ''); }).join(' / ') : 'Erreurs du jour réécrites + relecture éclair des items du jour'),
           h('div', { class: 'ay-row' }, timerBtn('Erreurs du jour', 15), other.map(function (p) { return link('#/fc?mode=due&poly=' + p[0], p[1]); })))), evOn));
 
     /* en-tête du jour */
@@ -495,12 +498,14 @@
   function renderCours(page, rerender) {
     const S = baseState();
     page.appendChild(h('p', { class: 'secondary' }, 'Coche ce que tu as déjà vu (sans rappels programmés) ; décoche ce que tu veux remettre dans le planning. Le planning se recalcule tout seul.'));
-    const groups = [['🦠 Virologie', microAll().filter(function (f) { return f.mat === 'viro'; }).map(function (f) { return f.key; })],
+    const g2 = d0() >= ex1();
+    const groups = (g2 ? [] : [['🦠 Virologie', microAll().filter(function (f) { return f.mat === 'viro'; }).map(function (f) { return f.key; })],
       ['🧫 Bactériologie', microAll().filter(function (f) { return f.mat === 'bacterio'; }).map(function (f) { return f.key; })],
       ['🪱 Parasitologie', microAll().filter(function (f) { return f.mat === 'parasito'; }).map(function (f) { return f.key; })],
-      ['🟣 Parasitologie · notions de rang B', parasitoB().map(function (b) { return b.key; })],
+      ['🟣 Parasitologie · notions de rang B', parasitoB().map(function (b) { return b.key; })]]).concat([
+      ['❤️ Cardiologie', itemsAll().filter(function (i) { return i.spe === 'cardio'; }).map(function (i) { return 'i:' + i.num; })],
       ['🫁 Pneumologie', itemsAll().filter(function (i) { return i.spe === 'pneumo'; }).map(function (i) { return 'i:' + i.num; })],
-      ['🩺 Dermatologie', itemsAll().filter(function (i) { return i.spe === 'dermato'; }).map(function (i) { return 'i:' + i.num; })]];
+      ['🩺 Dermatologie', itemsAll().filter(function (i) { return i.spe === 'dermato'; }).map(function (i) { return 'i:' + i.num; })]]);
     groups.forEach(function (g) {
       const box = h('div', { class: 'ay-blk ay-list' });
       const seen = g[1].filter(function (k) { return S.learned[k]; }).length;
@@ -518,7 +523,7 @@
 
   function renderRegl(page, rerender) {
     const s = st();
-    const cap = CAPS[s.cap] ? s.cap : 'intense';
+    const cap = CAPS[s.cap] ? s.cap : 'monstre';
     page.appendChild(h('div', { class: 'ay-blk' }, h('div', { class: 'ay-bt' }, 'Rythme'),
       h('div', { class: 'ay-tip' }, 'Combien de nouveau par jour. Si tu finis tes journées trop tard, passe en Léger : le planning se recale tout seul (les chapitres les moins tombés passent en « si tu as le temps »).'),
       h('div', { class: 'ay-row' }, Object.keys(CAPS).map(function (k) {

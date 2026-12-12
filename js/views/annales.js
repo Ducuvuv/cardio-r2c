@@ -127,15 +127,17 @@
   }
 
   /* ---------- liste ---------- */
-  function renderList() {
+  function renderList(query) {
+    const onlyCb = !!(query && query.cb);
     styles();
     const p = prog();
     const page = h('div', { class: 'page' });
-    page.appendChild(h('h1', {}, '📝 Annales SU officiel'));
-    page.appendChild(h('p', { class: 'secondary' }, 'Sujets officiels de la fac reproduits à l’identique, avec la correction officielle (Valide / Faux et annotations du corrigé) et une correction détaillée de chaque item.'));
+    page.appendChild(h('h1', {}, onlyCb ? '🏆 Concours blancs ⭐' : '📝 Annales SU officiel'));
+    if (onlyCb) page.appendChild(h('p', { class: 'secondary' }, 'Sujets d’entraînement : uniquement des notions ⭐ (déjà tombées aux annales SU), vérifiés contre les polys. Mode examen (note à la fin) ou mode révision.'));
+    else page.appendChild(h('p', { class: 'secondary' }, 'Sujets officiels de la fac reproduits à l’identique, avec la correction officielle (Valide / Faux et annotations du corrigé) et une correction détaillée de chaque item.'));
     if (!all().length) { page.appendChild(h('p', {}, 'Aucune annale chargée.')); return page; }
     const groups = {};
-    all().forEach(function (ex) { (groups[ex.matiere] = groups[ex.matiere] || []).push(ex); });
+    all().filter(function (ex) { return onlyCb ? /^cb-/.test(ex.id) : true; }).forEach(function (ex) { (groups[ex.matiere] = groups[ex.matiere] || []).push(ex); });
     Object.keys(groups).forEach(function (m) {
       page.appendChild(h('h2', { style: 'margin-top:18px' }, MAT[m] || m));
       groups[m].forEach(function (ex) {
@@ -291,8 +293,8 @@
   function render(params, query) {
     const id = params && params.id;
     let el;
-    if (id) { const ex = all().filter(function (x) { return x.id === id; })[0]; el = ex ? renderExam(ex, query || {}) : renderList(); }
-    else el = renderList();
+    if (id) { const ex = all().filter(function (x) { return x.id === id; })[0]; el = ex ? renderExam(ex, query || {}) : renderList(query); }
+    else el = renderList(query);
     return { el: el, title: el.dataset.title || 'Annales SU officiel' };
   }
   CARDIO.views.annales = { render: render, available: function () { return all().length > 0; },

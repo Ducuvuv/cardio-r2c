@@ -110,6 +110,8 @@
     ['#/hiba/:id',                'hiba',       'items',    'Hiba',                true,  {}],
     ['#/ednfiches',               'ednfiches',  'items',    'Fiches EDN',          true,  {}],
     ['#/ednfiches/:n',            'ednfiches',  'items',    'Fiche EDN',           true,  {}],
+    ['#/recap',                   'recap',      'items',    'Indispensables',      true,  {}],
+    ['#/recap/:m',                'recap',      'items',    'Indispensables',      true,  {}],
     ['#/paquets',                 'paquets',    'review',   'Paquets du soir',     true,  {}],
     ['#/paquets/:id',             'paquets',    'review',   'Paquet',              true,  {}],
     ['#/paquets/:id/modifier',    'paquets',    'review',   'Modifier le paquet',  true,  { edit: true }],

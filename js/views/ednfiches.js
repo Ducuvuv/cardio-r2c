@@ -139,7 +139,8 @@
         box.appendChild(h('a', { class: 'ef-row', href: '#/ednfiches/' + key(f) },
           h('span', { class: 'ef-num' }, pad(f.n)),
           h('span', { class: 'ef-t' }, f.t),
-          f.e ? h('span', { class: 'ef-err-pill' }, '⚠️ corrigée') : null,
+          f.e && ((f.e.fix || []).length || (f.e.add || []).length) ? h('span', { class: 'ef-err-pill' }, '⚠️ corrigée') : null,
+          f.e && (f.e.hors || []).length ? h('span', { class: 'ef-err-pill', style: 'background:rgba(138,63,192,.14);color:#8a3fc0' }, '🟣 ' + f.e.hors.length + ' hors Collège') : null,
           h('span', { class: 'ef-c' + (c > min && !isBonus(f) ? ' on' : (c ? ' cur' : '')) }, c ? '×' + c : f.p + ' p.')));
       });
     }
@@ -226,6 +227,15 @@
         ad.length ? h('div', { class: 'ef-err__list' }, h('div', { class: 'caption' }, '➕ À ajouter (absent de la fiche)'), ad.map(function (x) {
           return h('div', { class: 'ef-err__it ef-err__ok' }, x[0] + ' ', h('span', { class: 'src' }, x[1]));
         })) : null));
+    }
+    if (f.e && (f.e.hors || []).length) {
+      const hs = f.e.hors;
+      page.appendChild(h('details', { class: 'card ef-err ef-hors' },
+        h('summary', { class: 'ef-err__sum', style: 'color:#8a3fc0' }, '🟣 Pas dans le ' + (f.e.lab || 'Collège') + ' · ' + hs.length + ' passage' + (hs.length > 1 ? 's' : '') + ' à survoler'),
+        h('div', { class: 'ef-sub', style: 'margin-top:6px' }, 'Surlignés en violet dans la fiche (étiquette « Hk hors Collège », bandeau violet en haut de page, liste en dernière page). Ton partiel suit le Collège : tu peux les survoler.'),
+        h('div', { class: 'ef-err__list' }, hs.map(function (x, i) {
+          return h('div', { class: 'ef-err__it' }, 'H' + (i + 1) + ' · ' + x[0] + (x[1] === 'c' ? ' (rang C seulement)' : ''));
+        }))));
     }
 
     const pagesEl = h('div', { class: 'ef-pages' }, h('div', { class: 'ef-status' }, 'Chargement de la fiche…'));
