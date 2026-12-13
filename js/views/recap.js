@@ -36,8 +36,22 @@
     page.appendChild(bar);
     const host = h('div', { class: 'card', style: 'padding:12px 14px;overflow:hidden' });
     const root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
-    const css = (r.css || '').replace(/@page[^}]*\}/g, '').replace(/\bbody\s*\{/g, ':host{display:block;')
-      .concat('.cover,.item{page-break-before:auto;page-break-after:auto}.item{margin-top:28px}.ann{column-count:1}@media (min-width:820px){.ann{column-count:2}}h1{font-size:2rem}.rank tr[data-go]{cursor:pointer}.rank tr[data-go]:hover td{background:#f3f1ff}:host{color:#17202b;background:#fff}');
+    // couleurs du PDF → couleurs de l'appli (lisible en clair ET en sombre)
+    const MAP = [[/#17202b|#141b24/gi, 'var(--ink)'], [/#3c4854/gi, 'var(--ink-2)'], [/#6b7784|#8a95a1/gi, 'var(--muted)'],
+      [/#e2e6ec|#d5dce4/gi, 'var(--line)'], [/#eef0f4/gi, 'var(--surface-2)'], [/#efedff|#f3f1ff/gi, 'var(--accent-soft)'],
+      [/#5b4bf0/gi, 'var(--accent)'], [/#1e8e5a/gi, 'var(--ok)'], [/#9a5b00/gi, 'var(--warn)'], [/#1f4e79/gi, 'var(--rankB)']];
+    let css = (r.css || '').replace(/@page[^}]*\}/g, '').replace(/\bbody\s*\{/g, ':host{display:block;');
+    MAP.forEach(function (p) { css = css.replace(p[0], p[1]); });
+    css = css.replace(/"Segoe UI", Arial,? ?(sans-serif)?/g, 'var(--font-body)').replace(/"Segoe UI"/g, 'var(--font-body)')
+      .concat(':host{color:var(--ink);font:15px/1.5 var(--font-body)}' +
+        '.cover,.item{page-break-before:auto;page-break-after:auto}.item{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}' +
+        'h1{font:700 1.9rem/1.1 var(--font-display);margin:4px 0}h2{font:700 1.3rem/1.2 var(--font-display);border-bottom-width:2px}h2 .num{font-size:1rem;color:#fff}' +
+        '.sub{font-size:1rem}.how{font-size:.9rem}.kick{font-size:.75rem}h3{font-size:.8rem;margin-top:16px}' +
+        'ol.film li,ul.ess li{margin-bottom:6px}.q{font-size:.85rem;margin-bottom:10px;padding-left:8px}.yr{font-size:.72rem}.p{font-size:.8rem}' +
+        '.badge{font-size:.75rem}.badge.hotb{color:var(--accent-ink,#fff)}.rank{font-size:.85rem}.rank th{font-size:.68rem;border-bottom-color:var(--ink)}' +
+        '.rank td{padding:6px}.ann{column-count:1}@media (min-width:820px){.ann{column-count:2;column-gap:24px}}' +
+        '.rank tr[data-go]{cursor:pointer}.rank tr[data-go]:hover td{background:var(--surface-2)}.rb{background:var(--rankB);color:var(--rankB-ink,#fff)}' +
+        '@media (max-width:560px){.rank th:nth-child(4),.rank td:nth-child(4){display:none}.rank td{padding:5px 4px}.ann{column-count:1}}');
     root.innerHTML = '<style>' + css + '</style>' + x.html;
     root.addEventListener('click', function (ev) {
       const tr = ev.target && ev.target.closest ? ev.target.closest('tr[data-go]') : null;
